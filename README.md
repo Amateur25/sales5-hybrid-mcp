@@ -1,6 +1,20 @@
 # sales5-hybrid MCP
 
-本地客户端使用 stdio。首次运行请按下文准备自己的 SQLite 数据库、产品卡、向量快照和模型。将构建完成的快照目录设为 --index 的值。部署示例仅用于可选的远程接入。
+## 公开产品库
+
+随仓库提供 2,404 张脱敏卡片（2,156 个型号、248 个系列），含 1,438 条技术参数和 642 条应用记录。型号索引见 [models.csv](models.csv)，结构化卡片见 [products.json](config/products.json)。来源回读只提供公开摘要。引用校验针对摘要，选型请另核厂商规格和适用条件。下文原始部署规模及查询案例仅供参考。
+
+已提供数据快照和 2,404 条 384 维向量。首次使用需下载指定模型，随后可离线查询。
+
+~~~sh
+python -m pip install -r requirements.lock.txt
+python -m sales5_hybrid prepare-model --model-dir data/models/e5-small
+python -m sales5_hybrid serve --index data/current --model-dir data/models/e5-small --transport stdio
+~~~
+
+## 自建数据与检索说明
+
+本地客户端使用 stdio。自建快照时请按下文准备自己的 SQLite 数据库、产品卡、向量快照和模型。将构建完成的快照目录设为 --index 的值。部署示例仅用于可选的远程接入。
 
 ~~~sh
 python -m sales5_hybrid serve --index data/current --model-dir data/models/e5-small --transport stdio

@@ -1,0 +1,8 @@
+{
+  "snapshot_id": "52dd0c1950f14fec9e6cb089bf874c87",
+  "model_identity": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78:quantized-onnx:f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193:0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39:masked-mean-l2:e5-prefix:512:v1",
+  "dimension": 384,
+  "row_count": 2404,
+  "vectors_sha256": "622ae10cf319ba55986108122931be23f8b33e363c29b107f3848221a169cce5",
+  "ids_sha256": "1a78709bb1c9982db387a19e3558a3384595f5e9b844334a9a29a5054131b31f"
+}
