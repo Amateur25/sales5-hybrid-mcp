@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sales5-hybrid-mcp"
+version = "0.1.0"
+description = "Independent immutable product-card hybrid retrieval MCP"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.scripts]
+sales5-hybrid = "sales5_hybrid.__main__:main"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["sales5_hybrid*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

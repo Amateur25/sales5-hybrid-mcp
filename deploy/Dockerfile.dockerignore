@@ -1,0 +1,4 @@
+**
+!requirements.lock.txt
+!sales5_hybrid/
+!sales5_hybrid/*.py
