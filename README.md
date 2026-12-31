@@ -1,6 +1,15 @@
-# 独立 Sales Five 混合检索 MCP
+# sales5-hybrid MCP
 
-本服务独立运行，现有 MCP 的配置、进程和客户端注册保持独立。已构建运行快照位于 `data/current`，完整离线模型位于 `data/models/e5-small`。HTTP 默认仅监听 `127.0.0.1:8001`，接口为 `/mcp`。本地完成验证不代表已部署或测量任何远程服务器。
+本地客户端使用 stdio。首次运行请按下文准备自己的 SQLite 数据库、产品卡、向量快照和模型。将构建完成的快照目录设为 --index 的值。部署示例仅用于可选的远程接入。
+
+~~~sh
+python -m sales5_hybrid serve --index data/current --model-dir data/models/e5-small --transport stdio
+~~~
+
+在 MCP 客户端中将工作目录设为仓库根目录，命令设为虚拟环境的 Python 解释器，参数使用上面 python 后面的各项。调用 get_hybrid_coverage 核对快照。
+
+
+本服务独立运行，现有 MCP 的配置、进程和客户端注册保持独立。示例运行快照位于 `data/current`，完整离线模型位于 `data/models/e5-small`。HTTP 默认仅监听 `127.0.0.1:8001`，接口为 `/mcp`。本地完成验证不代表已部署或测量任何远程服务器。
 
 产品检索将 SQLite FTS5 排名与本地多语言 ONNX 语义向量排名进行 RRF 融合。**向量覆盖已发布产品卡，不覆盖全部原文证据片段**。原文证据保留在独立 SQLite 快照中，使用全文检索、来源 ID 与页码／工作表／幻灯片／行号读取。相似度不能证明适用性；引用、型号变体、单位、条件、未知值和 OCR 状态必须保留。
 
@@ -76,6 +85,3 @@ docker compose -f deploy/compose.yaml -p sales5-hybrid up --build -d
 
 目标机器重建独立环境并运行 verify/stdio/HTTP 验证后，再配置客户端。部署模板本身不代表已在远端运行。
 
-## Public source distribution
-
-The snapshot and model paths above refer to a local setup. Provide your own database and published cards, then run the offline build steps before starting the service.
