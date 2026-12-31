@@ -1,6 +1,12 @@
 # sales5-hybrid MCP
 
-## 公开产品库
+销售五部产品检索 MCP 支持按型号、关键词和应用需求查找产品，结合本地向量检索与关键词匹配。
+
+Sales5 Hybrid is an MCP server for product discovery by model, keyword or application. It combines local semantic search with keyword matching.
+
+## 公开产品库 · Public catalog and quick start
+
+The snapshot includes 2,404 sanitized cards covering 2,156 models and 248 series, with 1,438 specifications and 642 application records. Source lookup returns public summaries. Install dependencies, download the model once and start the offline stdio server below. Use get_hybrid_coverage to check the active snapshot.
 
 随仓库提供 2,404 张脱敏卡片（2,156 个型号、248 个系列），含 1,438 条技术参数和 642 条应用记录。型号索引见 [models.csv](models.csv)，结构化卡片见 [products.json](config/products.json)。来源回读只提供公开摘要。引用校验针对摘要，选型请另核厂商规格和适用条件。下文原始部署规模及查询案例仅供参考。
 
@@ -11,6 +17,82 @@ python -m pip install -r requirements.lock.txt
 python -m sales5_hybrid prepare-model --model-dir data/models/e5-small
 python -m sales5_hybrid serve --index data/current --model-dir data/models/e5-small --transport stdio
 ~~~
+
+## 向量检索的矩阵运算 · Matrix operations in vector search
+
+查“测量激光波长”时，系统只需把问题编码一次。产品卡已提前编码，每张卡占矩阵 A 的一行。384 列是模型学习到的语义特征，波长范围、精度等参数仍需查阅产品规格。
+
+For “测量激光波长” (“measure laser wavelength”), the service encodes the query once. Each row of A holds a precomputed product card embedding. Its 384 columns represent learned features. Check the product specifications for physical quantities such as wavelength range and accuracy.
+
+[完整矩阵 · Matrix](data/current/vectors.npy) · [行号与产品 ID · Row IDs](data/current/vector_ids.json) · [元数据 · Metadata](data/current/vectors.json)
+
+### 从文本到分数 · From text to scores
+
+本地量化 ONNX 模型 `Xenova/multilingual-e5-small` 使用 `passage: ` 编码产品卡，使用 `query: ` 编码问题。编码器对有效词元取平均，再将向量除以自身的 L2 范数，使长度为 1。[编码实现 · Encoder](sales5_hybrid/embeddings.py)
+
+The local quantized ONNX model uses the E5 prefixes `passage: ` for cards and `query: ` for questions. The encoder averages token vectors using the attention mask, then divides each embedding by its L2 norm to give it unit length.
+
+$$
+A_{2404\times384}\,q_{384\times1}=s_{2404\times1}
+$$
+
+$$
+s_i=\sum_{j=0}^{383} A_{ij}q_j=\cos(	heta_i)
+$$
+
+将第 i 行和查询向量 q 的对应分量相乘，再把 384 个乘积相加，就得到该卡的分数。两个向量都已归一化，所以点积等于夹角的余弦。分数越高，语义越接近。NumPy 用一维数组表示 q 和 s，形状分别为 `(384,)` 和 `(2404,)`。
+
+Multiply matching components of row i and query q, then sum all 384 products. For unit vectors, this dot product equals the cosine of the angle between them. Higher scores indicate closer semantic matches. NumPy stores q and s as one-dimensional arrays of shapes `(384,)` and `(2404,)`.
+
+### 实测示例 · Worked example
+
+查询向量的前四维如下。表中行号从 0 开始，按全库向量分数降序列出前三名。每个分数都使用全部 384 维。
+
+The query starts with the four values below. The table shows the top three rows by cosine similarity across the full snapshot. Row indices start at zero. Each score uses all 384 dimensions.
+
+~~~text
+q[:4] = [0.03807648, -0.00015515, -0.02301528, -0.04775451]
+~~~
+
+| 行 Row | 产品 Product | A[i, :4] | 余弦 Cosine |
+|---:|---|---|---:|
+| 183 | Bristol 771B | `[0.03613309, -0.00303629, -0.02063250, -0.05007179]` | 0.902628 |
+| 180 | Bristol 671A | `[0.02449033, 0.01447173, -0.03130721, -0.03364151]` | 0.897870 |
+| 182 | Bristol 771A | `[0.03679656, -0.01077115, -0.02824391, -0.04430112]` | 0.897582 |
+
+例如，行 183 的第一项为 `0.03613309 × 0.03807648 ≈ 0.001376`。加上其余 383 项得到 0.902628。这个分数衡量文本相似度，选型还要核对测量范围与精度。
+
+For row 183, the first product contributes about 0.001376. Adding the other 383 terms gives 0.902628. This score measures text similarity. Verify the measurement range and accuracy before selecting an instrument.
+
+### 复现计算 · Reproduce the calculation
+
+完成上方依赖安装和模型下载后，在仓库根目录运行。不同推理环境下末位数字可能略有差异。
+
+After installing dependencies and preparing the model above, run this from the repository root. The last digits may vary by runtime.
+
+~~~python
+from pathlib import Path
+import json
+import numpy as np
+from sales5_hybrid.embeddings import LocalEmbedder
+
+base = Path("data/current")
+A = np.load(base / "vectors.npy", allow_pickle=False)
+ids = json.loads((base / "vector_ids.json").read_text(encoding="utf-8"))
+q = LocalEmbedder(Path("data/models/e5-small")).embed_query("测量激光波长")
+q = q / np.linalg.norm(q)
+scores = A @ q
+print(A.shape, q.shape, scores.shape)
+print(q[:4])
+for i in np.argsort(-scores, kind="stable")[:3]:
+    print(i, ids[i], A[i, :4], float(scores[i]))
+~~~
+
+### 混合排名 · Hybrid ranking
+
+MCP 先筛选符合条件的行，再用 `self.vectors[positions] @ vector` 计算向量分数。倒数排名融合（RRF）按产品在各路结果中的名次计分，名次从 1 开始。若某产品的向量排名为 1、关键词排名为 3，两路合计贡献 `1/61 + 1/63 ≈ 0.03227`。因此最终顺序可能与上表不同。[检索实现 · Retrieval](sales5_hybrid/retrieval.py)
+
+The MCP server scores eligible rows with the matrix product above. Reciprocal Rank Fusion (RRF) adds `1 / (60 + rank)` for each list containing the product, with ranks starting at 1. A first-place vector match and a third-place keyword match contribute about 0.03227 together. The final order can therefore differ from the vector-only table.
 
 ## 自建数据与检索说明
 
